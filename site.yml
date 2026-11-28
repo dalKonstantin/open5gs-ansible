@@ -1,0 +1,11 @@
+---
+- name: Open5GS 5G SA core in Docker
+  hosts: open5gs
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: open5gs
+      tags: [open5gs]

@@ -1,0 +1,19 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+# {{ ansible_managed }}
+
+logger:
+  level: {{ open5gs_log_level }}
+
+global:
+  max:
+    ue: {{ open5gs_max_ue }}
+
+nrf:
+  serving:
+    - plmn_id:
+        mcc: {{ open5gs_mcc }}
+        mnc: {{ open5gs_mnc }}
+  sbi:
+    server:
+      - address: 0.0.0.0
+        port: 7777

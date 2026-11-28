@@ -1,0 +1,64 @@
+// {{ ansible_managed }}
+// Добавляет абонентов в базу Open5GS. Уже существующие IMSI не трогает.
+const subs = {{ open5gs_subscribers | to_json }};
+const sst = {{ open5gs_sst }};
+const sd = {{ open5gs_sd | to_json }};
+const dnn = {{ open5gs_dnn | to_json }};
+
+const fullRate = { value: 1, unit: 3 };   // 1 Gbps
+
+subs.forEach(function (s) {
+  if (db.subscribers.findOne({ imsi: s.imsi })) {
+    print("EXISTS " + s.imsi);
+    return;
+  }
+
+  const slice = {
+    sst: sst,
+    default_indicator: true,
+    session: [
+      {
+        name: dnn,
+        type: 1,                            // 1 = IPv4
+        qos: {
+          index: 9,
+          arp: {
+            priority_level: 8,
+            pre_emption_capability: 1,
+            pre_emption_vulnerability: 1
+          }
+        },
+        ambr: { downlink: fullRate, uplink: fullRate },
+        pcc_rule: []
+      }
+    ]
+  };
+  if (sd && sd.length > 0) {
+    slice.sd = sd;
+  }
+
+  db.subscribers.insertOne({
+    schema_version: 1,
+    imsi: s.imsi,
+    msisdn: s.msisdn ? [s.msisdn] : [],
+    imeisv: [],
+    mme_host: [],
+    mme_realm: [],
+    purge_flag: [],
+    security: {
+      k: s.key,
+      amf: s.amf || "8000",
+      op: null,
+      opc: s.opc
+    },
+    ambr: { downlink: fullRate, uplink: fullRate },
+    slice: [slice],
+    access_restriction_data: 32,
+    subscriber_status: 0,
+    operator_determined_barring: 0,
+    network_access_mode: 0,
+    subscribed_rau_tau_timer: 12,
+    __v: 0
+  });
+  print("ADDED " + s.imsi);
+});

@@ -1,0 +1,29 @@
+---
+# Переопределения для роли open5gs. Полный список — roles/open5gs/defaults/main.yml
+
+open5gs_version: "2.7.7"
+
+# PLMN / идентификаторы сети
+open5gs_mcc: "999"
+open5gs_mnc: "70"
+open5gs_tac: 1
+open5gs_sst: 1
+
+# Пул адресов UE и DNN
+open5gs_ue_subnet: "10.45.0.0/16"
+open5gs_ue_gateway: "10.45.0.1"
+open5gs_dnn: "internet"
+
+# IP, который UPF объявляет gNB в PFCP/N3. По умолчанию — основной IP хоста.
+# Если хост за NAT, укажите публичный адрес явно.
+open5gs_n3_advertise: "{{ ansible_default_ipv4.address }}"
+
+# WebUI: http://<host>:9999, логин admin / 1423
+open5gs_webui_enabled: true
+open5gs_webui_port: 9999
+
+# Тестовые абоненты. key/opc — 32 hex-символа.
+open5gs_subscribers:
+  - imsi: "999700000000001"
+    key: "465B5CE8B199B49FAA5F0A2EE238A6BC"
+    opc: "E8ED289DEBA952E4283B54E88E6183CA"

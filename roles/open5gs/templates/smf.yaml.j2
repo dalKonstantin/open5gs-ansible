@@ -1,0 +1,40 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+# {{ ansible_managed }}
+
+logger:
+  level: {{ open5gs_log_level }}
+
+global:
+  max:
+    ue: {{ open5gs_max_ue }}
+
+smf:
+  sbi:
+    server:
+      - address: 0.0.0.0
+        port: 7777
+    client:
+      nrf:
+        - uri: http://nrf:7777
+  pfcp:
+    server:
+      - address: 0.0.0.0
+    client:
+      upf:
+        - address: upf
+  gtpu:
+    server:
+      - address: 0.0.0.0
+  metrics:
+    server:
+      - address: 0.0.0.0
+        port: 9090
+  session:
+    - subnet: {{ open5gs_ue_subnet }}
+      gateway: {{ open5gs_ue_gateway }}
+      dnn: {{ open5gs_dnn }}
+  dns:
+{% for ns in open5gs_dns %}
+    - {{ ns }}
+{% endfor %}
+  mtu: {{ open5gs_mtu }}

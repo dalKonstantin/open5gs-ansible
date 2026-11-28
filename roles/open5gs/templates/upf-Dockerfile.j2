@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+ARG BASE_IMAGE={{ open5gs_image }}
+FROM ${BASE_IMAGE}
+
+USER root
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        iproute2 \
+        iptables \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY entrypoint.sh /usr/local/bin/upf-entrypoint
+RUN chmod +x /usr/local/bin/upf-entrypoint
+
+ENTRYPOINT ["/usr/local/bin/upf-entrypoint"]

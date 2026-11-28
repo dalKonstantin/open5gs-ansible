@@ -1,0 +1,6 @@
+---
+- name: Перезапустить сервисы Open5GS
+  community.docker.docker_compose_v2:
+    project_src: "{{ open5gs_dir }}"
+    project_name: "{{ open5gs_project_name }}"
+    state: restarted

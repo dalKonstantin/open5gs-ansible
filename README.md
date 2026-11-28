@@ -1,0 +1,114 @@
+# Open5GS 5G SA Core в Docker — Ansible
+
+Плейбук поднимает на целевом хосте ядро Open5GS 5G SA (вариант **без SCP**, обнаружение
+через NRF) в Docker Compose: `nrf, ausf, udm, udr, pcf, bsf, nssf, amf, smf, upf`,
+плюс MongoDB и WebUI. Конфиги всех NF генерируются из шаблонов, так что PLMN, TAC,
+S-NSSAI, пул адресов UE и DNN задаются переменными.
+
+## Требования
+
+* Контроллер: Ansible ≥ 2.14, коллекции из `requirements.yml`
+* Цель: Ubuntu 22.04/24.04 или Debian 12, доступ по SSH и sudo, выход в интернет
+  (образы с Docker Hub + apt при сборке образа UPF)
+
+```bash
+ansible-galaxy collection install -r requirements.yml
+```
+
+## Запуск
+
+```bash
+# правим адрес хоста
+vim inventory.ini
+# правим PLMN, пул UE, абонентов
+vim group_vars/all.yml
+
+ansible-playbook site.yml
+```
+
+Теги: `--tags docker` (только установка Docker), `--tags open5gs` (только ядро).
+
+После прогона:
+
+| Что | Где |
+|---|---|
+| N2 (NGAP/SCTP) для gNB | `<host>:38412` |
+| N3 (GTP-U/UDP) для gNB | `<host>:2152` |
+| WebUI | `http://<host>:9999`, `admin` / `1423` |
+| Файлы развёртывания | `/opt/open5gs-docker` |
+
+```bash
+cd /opt/open5gs-docker
+docker compose ps
+docker compose logs -f amf smf upf
+```
+
+## Ключевые переменные
+
+Полный список — `roles/open5gs/defaults/main.yml`.
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `open5gs_version` | `2.7.7` | тег образов `gradiant/open5gs*` |
+| `open5gs_mcc` / `open5gs_mnc` | `999` / `70` | PLMN |
+| `open5gs_tac` / `open5gs_sst` / `open5gs_sd` | `1` / `1` / `""` | TAI и S-NSSAI |
+| `open5gs_ue_subnet` / `open5gs_ue_gateway` | `10.45.0.0/16` / `10.45.0.1` | пул адресов UE |
+| `open5gs_dnn` | `internet` | имя DNN/APN |
+| `open5gs_n3_advertise` | IP хоста | адрес, который UPF объявляет в N3 |
+| `open5gs_docker_subnet` | `10.33.33.0/24` | подсеть bridge-сети `open5gs` |
+| `open5gs_subscribers` | `[]` | абоненты, заводятся в MongoDB идемпотентно |
+| `open5gs_log_level` | `info` | уровень логирования всех NF |
+
+**`open5gs_n3_advertise`** — единственное, что почти всегда нужно поставить вручную,
+если хост за NAT: gNB должен получить адрес, по которому он реально достанет UPF.
+
+## Как устроена плоскость пользователя
+
+UPF внутри контейнера поднимает tun-интерфейс `ogstun` и делает MASQUERADE для
+подсети UE. Для этого:
+
+* образ UPF собирается локально поверх `gradiant/open5gs` и доустанавливает
+  `iproute2` + `iptables` (шаблон `upf-Dockerfile.j2`, скрипт `upf-entrypoint.sh.j2`);
+* контейнер получает `cap_add: [NET_ADMIN, NET_RAW]`, `/dev/net/tun` и
+  `net.ipv4.ip_forward=1`; privileged не требуется;
+* на хосте включается `ip_forward` и загружаются модули `tun` и `sctp`
+  (`sctp` нужен, чтобы Docker мог опубликовать SCTP-порт 38412).
+
+Дальше трафик UE уходит через NAT докеровского bridge, то есть выход в интернет
+работает «из коробки». Если нужен маршрутизируемый пул UE вместо двойного NAT —
+отключите `open5gs_upf_nat` и прописывайте маршрут до `10.45.0.0/16` на хосте.
+
+## Абоненты
+
+```yaml
+open5gs_subscribers:
+  - imsi: "999700000000001"
+    key:  "465B5CE8B199B49FAA5F0A2EE238A6BC"
+    opc:  "E8ED289DEBA952E4283B54E88E6183CA"
+    # amf: "8000"        # опционально
+    # msisdn: "0000000001"
+```
+
+Записи вставляются скриптом `provision-subscribers.js` через `mongosh`;
+существующие IMSI не перезаписываются (повторный прогон — no-op). Профиль по
+умолчанию: 1 Gbps вверх/вниз, 5QI 9, PDU-сессия IPv4 на `open5gs_dnn`.
+Править абонентов руками можно в WebUI.
+
+## Проверка с UERANSIM
+
+```bash
+docker run --rm -it --cap-add NET_ADMIN --device /dev/net/tun \
+  gradiant/ueransim:3.2.6 gnb --help
+```
+
+В конфиге gNB укажите `mcc/mnc/tac`, `linkIp`/`ngapIp`/`gtpIp` своего хоста и
+`amfConfigs: [{address: <host>, port: 38412}]`. В конфиге UE — тот же IMSI, `key`,
+`op` типа `OPC` и `opc` из `open5gs_subscribers`.
+
+## Остановить / удалить
+
+```bash
+cd /opt/open5gs-docker
+docker compose down            # остановить
+docker compose down -v         # вместе с базой абонентов
+```

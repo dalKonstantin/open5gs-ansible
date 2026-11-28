@@ -1,0 +1,136 @@
+---
+- name: Проверить параметры абонентов
+  ansible.builtin.assert:
+    that:
+      - item.imsi is defined and item.imsi | string | length >= 14
+      - item.key is defined and item.key | length == 32
+      - item.opc is defined and item.opc | length == 32
+    fail_msg: "Некорректная запись абонента: {{ item }} (нужны imsi, key и opc по 32 hex-символа)"
+    quiet: true
+  loop: "{{ open5gs_subscribers }}"
+  loop_control:
+    label: "{{ item.imsi | default('???') }}"
+
+- name: Загрузить модули ядра (tun для плоскости пользователя, sctp для N2)
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop:
+    - tun
+    - sctp
+
+- name: Включить ip_forward на хосте
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+
+- name: Создать каталоги развёртывания
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ open5gs_dir }}"
+    - "{{ open5gs_dir }}/configs"
+    - "{{ open5gs_dir }}/upf-image"
+
+- name: Отрендерить конфиги NF (общий шаблон)
+  ansible.builtin.template:
+    src: "{{ nf.template }}"
+    dest: "{{ open5gs_dir }}/configs/{{ nf.name }}.yaml"
+    mode: "0644"
+  loop: "{{ open5gs_looped_nfs }}"
+  loop_control:
+    loop_var: nf
+    label: "{{ nf.name }}"
+  notify: Перезапустить сервисы Open5GS
+
+- name: Отрендерить конфиги NRF, AMF, SMF, UPF
+  ansible.builtin.template:
+    src: "{{ item }}.yaml.j2"
+    dest: "{{ open5gs_dir }}/configs/{{ item }}.yaml"
+    mode: "0644"
+  loop:
+    - nrf
+    - amf
+    - smf
+    - upf
+  notify: Перезапустить сервисы Open5GS
+
+- name: Положить Dockerfile и entrypoint для UPF
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ open5gs_dir }}/upf-image/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: upf-Dockerfile.j2, dest: Dockerfile }
+    - { src: upf-entrypoint.sh.j2, dest: entrypoint.sh }
+  loop_control:
+    label: "{{ item.dest }}"
+  register: open5gs_upf_image_files
+
+- name: Отрендерить docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ open5gs_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Проверить итоговый docker-compose.yml
+  ansible.builtin.command:
+    cmd: docker compose config -q
+    chdir: "{{ open5gs_dir }}"
+  changed_when: false
+
+- name: Отрендерить скрипт добавления абонентов
+  ansible.builtin.template:
+    src: provision-subscribers.js.j2
+    dest: "{{ open5gs_dir }}/provision-subscribers.js"
+    mode: "0644"
+  when: open5gs_subscribers | length > 0
+
+- name: Собрать образ UPF и поднять стек
+  community.docker.docker_compose_v2:
+    project_src: "{{ open5gs_dir }}"
+    project_name: "{{ open5gs_project_name }}"
+    state: present
+    pull: missing
+    build: "{{ 'always' if open5gs_upf_image_files.changed else 'policy' }}"
+    remove_orphans: true
+    wait: true
+    wait_timeout: 180
+  register: open5gs_stack
+
+- name: Дождаться готовности MongoDB
+  ansible.builtin.command:
+    cmd: >-
+      docker exec open5gs-mongo
+      mongosh --quiet --eval "db.runCommand({ping:1}).ok"
+  register: open5gs_mongo_ping
+  until: open5gs_mongo_ping.rc == 0 and '1' in open5gs_mongo_ping.stdout
+  retries: 30
+  delay: 2
+  changed_when: false
+  when: open5gs_subscribers | length > 0
+
+- name: Прописать абонентов в MongoDB
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec -i open5gs-mongo mongosh --quiet {{ open5gs_db_name | quote }}
+      < {{ open5gs_dir }}/provision-subscribers.js
+  register: open5gs_provision
+  changed_when: "'ADDED' in open5gs_provision.stdout"
+  when: open5gs_subscribers | length > 0
+
+- name: Итог
+  ansible.builtin.debug:
+    msg:
+      - "Ядро поднято в {{ open5gs_dir }} (docker compose -p {{ open5gs_project_name }})"
+      - "N2 (NGAP/SCTP): {{ open5gs_n3_advertise }}:{{ open5gs_n2_port }}"
+      - "N3 (GTP-U/UDP): {{ open5gs_n3_advertise }}:{{ open5gs_n3_port }}"
+      - "PLMN: {{ open5gs_mcc }}/{{ open5gs_mnc }}, TAC {{ open5gs_tac }}, SST {{ open5gs_sst }}"
+      - "{{ ('WebUI: http://' ~ open5gs_n3_advertise ~ ':' ~ open5gs_webui_port ~ ' (admin / 1423)') if open5gs_webui_enabled else 'WebUI отключён' }}"
+      - "Абонентов в конфигурации: {{ open5gs_subscribers | length }}"

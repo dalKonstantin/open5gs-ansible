@@ -1,0 +1,27 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+# {{ ansible_managed }}
+
+logger:
+  level: {{ open5gs_log_level }}
+
+global:
+  max:
+    ue: {{ open5gs_max_ue }}
+
+upf:
+  pfcp:
+    server:
+      - address: 0.0.0.0
+  gtpu:
+    server:
+      - address: 0.0.0.0
+        advertise: {{ open5gs_n3_advertise }}
+  session:
+    - subnet: {{ open5gs_ue_subnet }}
+      gateway: {{ open5gs_ue_gateway }}
+      dnn: {{ open5gs_dnn }}
+      dev: {{ open5gs_tun_dev }}
+  metrics:
+    server:
+      - address: 0.0.0.0
+        port: 9090

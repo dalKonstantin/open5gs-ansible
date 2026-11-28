@@ -1,0 +1,139 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+# {{ ansible_managed }}
+name: {{ open5gs_project_name }}
+
+x-cp: &cp
+  image: {{ open5gs_image }}
+  restart: unless-stopped
+  networks: [open5gs]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  mongo:
+    image: {{ open5gs_mongo_image }}
+    container_name: open5gs-mongo
+    command: ["mongod", "--bind_ip", "0.0.0.0"]
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+{% if open5gs_mongo_expose %}
+    ports:
+      - "27017:27017"
+{% endif %}
+    networks: [open5gs]
+
+  nrf:
+    <<: *cp
+    container_name: open5gs-nrf
+    command: ["open5gs-nrfd", "-c", "{{ open5gs_etc }}/nrf.yaml"]
+    volumes:
+      - ./configs/nrf.yaml:{{ open5gs_etc }}/nrf.yaml:ro
+
+{% for nf in open5gs_looped_nfs %}
+  {{ nf.name }}:
+    <<: *cp
+    container_name: open5gs-{{ nf.name }}
+    command: ["open5gs-{{ nf.name }}d", "-c", "{{ open5gs_etc }}/{{ nf.name }}.yaml"]
+    volumes:
+      - ./configs/{{ nf.name }}.yaml:{{ open5gs_etc }}/{{ nf.name }}.yaml:ro
+    depends_on:
+      nrf:
+        condition: service_started
+{% if nf.db | default(false) %}
+      mongo:
+        condition: service_started
+{% endif %}
+
+{% endfor %}
+  amf:
+    <<: *cp
+    container_name: open5gs-amf
+    command: ["open5gs-amfd", "-c", "{{ open5gs_etc }}/amf.yaml"]
+    volumes:
+      - ./configs/amf.yaml:{{ open5gs_etc }}/amf.yaml:ro
+    ports:
+      - "{{ open5gs_n2_port }}:38412/sctp"
+    depends_on:
+      nrf:
+        condition: service_started
+
+  upf:
+    image: {{ open5gs_upf_image }}
+    build:
+      context: ./upf-image
+      args:
+        BASE_IMAGE: {{ open5gs_image }}
+    container_name: open5gs-upf
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      OGS_TUN: "{{ open5gs_tun_dev }}"
+      OGS_TUN_ADDR: "{{ open5gs_ue_gateway }}/{{ open5gs_ue_subnet.split('/')[1] }}"
+      OGS_UE_SUBNET: "{{ open5gs_ue_subnet }}"
+      OGS_NAT: "{{ 'yes' if open5gs_upf_nat else 'no' }}"
+      OGS_CONFIG: "{{ open5gs_etc }}/upf.yaml"
+    volumes:
+      - ./configs/upf.yaml:{{ open5gs_etc }}/upf.yaml:ro
+    ports:
+      - "{{ open5gs_n3_port }}:2152/udp"
+    networks: [open5gs]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  smf:
+    <<: *cp
+    container_name: open5gs-smf
+    command: ["open5gs-smfd", "-c", "{{ open5gs_etc }}/smf.yaml"]
+    volumes:
+      - ./configs/smf.yaml:{{ open5gs_etc }}/smf.yaml:ro
+    depends_on:
+      nrf:
+        condition: service_started
+      upf:
+        condition: service_started
+
+{% if open5gs_webui_enabled %}
+  webui:
+    image: {{ open5gs_webui_image }}
+    container_name: open5gs-webui
+    restart: unless-stopped
+    environment:
+      DB_URI: "{{ open5gs_db_uri }}"
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "{{ open5gs_webui_internal_port }}"
+    ports:
+      - "{{ open5gs_webui_port }}:{{ open5gs_webui_internal_port }}"
+    depends_on:
+      mongo:
+        condition: service_started
+    networks: [open5gs]
+{% endif %}
+
+networks:
+  open5gs:
+    name: open5gs
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: {{ open5gs_bridge_name }}
+    ipam:
+      config:
+        - subnet: {{ open5gs_docker_subnet }}
+
+volumes:
+  mongo_data:
+  mongo_config:

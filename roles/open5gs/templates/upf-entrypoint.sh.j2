@@ -1,0 +1,27 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Поднимает tun-интерфейс для плоскости пользователя и запускает open5gs-upfd.
+set -e
+
+TUN="${OGS_TUN:-ogstun}"
+TUN_ADDR="${OGS_TUN_ADDR:-10.45.0.1/16}"
+UE_SUBNET="${OGS_UE_SUBNET:-10.45.0.0/16}"
+CONFIG="${OGS_CONFIG:-{{ open5gs_etc }}/upf.yaml}"
+
+if ! ip link show "$TUN" >/dev/null 2>&1; then
+    echo "[upf-entrypoint] создаю tun-интерфейс $TUN"
+    ip tuntap add name "$TUN" mode tun
+fi
+
+ip addr replace "$TUN_ADDR" dev "$TUN"
+ip link set "$TUN" up
+
+if [ "${OGS_NAT:-yes}" = "yes" ]; then
+    if ! iptables -t nat -C POSTROUTING -s "$UE_SUBNET" ! -o "$TUN" -j MASQUERADE 2>/dev/null; then
+        echo "[upf-entrypoint] включаю MASQUERADE для $UE_SUBNET"
+        iptables -t nat -A POSTROUTING -s "$UE_SUBNET" ! -o "$TUN" -j MASQUERADE
+    fi
+fi
+
+echo "[upf-entrypoint] запускаю open5gs-upfd -c $CONFIG"
+exec open5gs-upfd -c "$CONFIG" "$@"

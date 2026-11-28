@@ -1,0 +1,74 @@
+---
+# --- Версии и образы -------------------------------------------------------
+open5gs_version: "2.7.7"
+open5gs_image: "gradiant/open5gs:{{ open5gs_version }}"
+open5gs_webui_image: "gradiant/open5gs-webui:{{ open5gs_version }}"
+open5gs_mongo_image: "mongo:7"
+# Локальный образ UPF (base + iproute2/iptables + entrypoint для ogstun)
+open5gs_upf_image: "open5gs-upf-local:{{ open5gs_version }}"
+
+# --- Размещение на хосте ---------------------------------------------------
+open5gs_dir: /opt/open5gs-docker
+open5gs_project_name: open5gs
+open5gs_etc: /opt/open5gs/etc/open5gs   # путь внутри контейнера
+
+# --- PLMN / сеть радиодоступа ----------------------------------------------
+open5gs_mcc: "999"
+open5gs_mnc: "70"
+open5gs_tac: 1
+open5gs_sst: 1
+open5gs_sd: ""                 # пусто = без Slice Differentiator
+open5gs_amf_region: 2
+open5gs_amf_set: 1
+open5gs_amf_name: open5gs-amf0
+open5gs_network_full_name: Open5GS
+open5gs_network_short_name: Next
+
+# --- Плоскость пользователя ------------------------------------------------
+open5gs_ue_subnet: "10.45.0.0/16"
+open5gs_ue_gateway: "10.45.0.1"
+open5gs_dnn: "internet"
+open5gs_tun_dev: ogstun
+open5gs_dns:
+  - 8.8.8.8
+  - 1.1.1.1
+open5gs_mtu: 1400
+open5gs_upf_nat: true          # MASQUERADE для трафика UE внутри UPF
+
+# --- Сеть docker и публикуемые порты ---------------------------------------
+open5gs_docker_subnet: "10.33.33.0/24"
+open5gs_bridge_name: br-ogs
+open5gs_n2_port: 38412         # NGAP/SCTP, AMF
+open5gs_n3_port: 2152          # GTP-U/UDP, UPF
+open5gs_n3_advertise: "{{ ansible_default_ipv4.address }}"
+
+# --- MongoDB ---------------------------------------------------------------
+open5gs_db_name: open5gs
+open5gs_db_uri: "mongodb://mongo/{{ open5gs_db_name }}"
+open5gs_mongo_expose: false    # true -> опубликовать 27017 на хосте
+
+# --- WebUI -----------------------------------------------------------------
+open5gs_webui_enabled: true
+open5gs_webui_port: 9999
+open5gs_webui_internal_port: 9999
+
+# --- Логи и лимиты ---------------------------------------------------------
+open5gs_log_level: info        # none|fatal|error|warn|info|debug|trace
+open5gs_max_ue: 1024
+
+# --- Абоненты --------------------------------------------------------------
+# - imsi: "999700000000001"
+#   key:  "465B5CE8B199B49FAA5F0A2EE238A6BC"
+#   opc:  "E8ED289DEBA952E4283B54E88E6183CA"
+#   amf:  "8000"              # опционально
+open5gs_subscribers: []
+
+# --- Список NF, конфиги которых рендерятся в цикле -------------------------
+# Остальные (nrf, amf, smf, upf) имеют отдельные шаблоны.
+open5gs_looped_nfs:
+  - { name: ausf, template: nf-sbi.yaml.j2 }
+  - { name: udm, template: nf-sbi.yaml.j2 }
+  - { name: udr, template: nf-sbi.yaml.j2, db: true }
+  - { name: pcf, template: nf-sbi.yaml.j2, db: true, metrics: true }
+  - { name: bsf, template: nf-sbi.yaml.j2 }
+  - { name: nssf, template: nssf.yaml.j2 }
