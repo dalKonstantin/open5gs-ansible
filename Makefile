@@ -57,7 +57,7 @@ SSH = bash -c
 endif
 
 .PHONY: help venv deps check lint ping up deploy docker core diff ps logs logs-f \
-        restart down destroy shell ssh subscribers clean
+        restart down destroy shell ssh subscribers webui-reset clean
 
 clean: ## Удалить .venv и ./collections
 	rm -rf $(VENV) collections
@@ -128,6 +128,9 @@ destroy: ## Остановить и удалить volumes (база абоне�
 
 subscribers: ## Список IMSI в MongoDB
 	$(RUN) '$(COMPOSE) exec -T mongo mongosh --quiet $(DB) --eval "db.subscribers.find({},{_id:0,imsi:1}).forEach(d=>print(d.imsi))"'
+
+webui-reset: ## Пересоздать учётку WebUI admin/1423
+	$(RUN) '$(COMPOSE) exec -T mongo mongosh --quiet $(DB) --eval "db.accounts.deleteMany({})" && $(COMPOSE) restart webui'
 
 ssh: ## SSH на первый хост в каталог развёртывания
 	$(SSH) 'cd $(DIR); exec $$SHELL -l'

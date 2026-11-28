@@ -11,7 +11,10 @@ global:
 upf:
   pfcp:
     server:
-      - address: 0.0.0.0
+      # не 0.0.0.0: адрес сокета уходит в PFCP Node ID, и SMF начинает слать
+      # heartbeat'ы на 0.0.0.0 (= себе на loopback). Имя сервиса резолвится
+      # Docker DNS в IP контейнера.
+      - address: upf
   gtpu:
     server:
       - address: 0.0.0.0

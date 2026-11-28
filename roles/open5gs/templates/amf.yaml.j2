@@ -13,6 +13,7 @@ amf:
     server:
       - address: 0.0.0.0
         port: 7777
+        advertise: amf   # имя сервиса в compose: в NRF регистрируется оно, а не 0.0.0.0
     client:
       nrf:
         - uri: http://nrf:7777
