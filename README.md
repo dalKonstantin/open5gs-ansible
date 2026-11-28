@@ -83,6 +83,7 @@ docker compose logs -f amf smf upf
 | `open5gs_docker_subnet` | `10.33.33.0/24` | подсеть bridge-сети `open5gs` |
 | `open5gs_subscribers` | `[]` | абоненты, заводятся в MongoDB идемпотентно |
 | `open5gs_log_level` | `info` | уровень логирования всех NF |
+| `open5gs_webui_admin_user` / `_password` | `admin` / `1423` | учётка WebUI; заводится плейбуком, т.к. сам WebUI в production-режиме её не создаёт. После смены — `make webui-reset` |
 
 **`open5gs_n3_advertise`** — единственное, что почти всегда нужно поставить вручную,
 если хост за NAT: gNB должен получить адрес, по которому он реально достанет UPF.

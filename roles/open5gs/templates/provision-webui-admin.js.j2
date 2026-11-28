@@ -1,0 +1,17 @@
+// {{ ansible_managed }}
+// Создаёт учётку WebUI, если её нет. Сам WebUI заводит admin/1423 только при
+// NODE_ENV != production, поэтому делаем это за него.
+// Формат как у passport-local-mongoose 8.x (его использует webui):
+// pbkdf2-sha256, 25000 итераций, ключ 512 байт, соль 32 байта, всё в hex.
+const crypto = require('crypto');
+const username = {{ open5gs_webui_admin_user | to_json }};
+const password = {{ open5gs_webui_admin_password | string | to_json }};
+
+if (db.accounts.findOne({ username: username })) {
+  print("EXISTS " + username);
+} else {
+  const salt = crypto.randomBytes(32).toString('hex');
+  const hash = crypto.pbkdf2Sync(password, salt, 25000, 512, 'sha256').toString('hex');
+  db.accounts.insertOne({ username: username, roles: ['admin'], salt: salt, hash: hash, __v: 0 });
+  print("ADDED " + username);
+}

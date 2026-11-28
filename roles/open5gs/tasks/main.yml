@@ -92,6 +92,15 @@
     mode: "0644"
   when: open5gs_subscribers | length > 0
 
+- name: Отрендерить скрипт создания учётки WebUI
+  ansible.builtin.template:
+    src: provision-webui-admin.js.j2
+    dest: "{{ open5gs_dir }}/provision-webui-admin.js"
+    mode: "0600"
+  when: open5gs_webui_enabled
+  no_log: true
+  tags: [webui-admin]
+
 - name: Собрать образ UPF и поднять стек
   community.docker.docker_compose_v2:
     project_src: "{{ open5gs_dir }}"
@@ -114,7 +123,8 @@
   retries: 30
   delay: 2
   changed_when: false
-  when: open5gs_subscribers | length > 0
+  when: open5gs_subscribers | length > 0 or open5gs_webui_enabled
+  tags: [webui-admin]
 
 - name: Прописать абонентов в MongoDB
   ansible.builtin.shell:
@@ -125,6 +135,17 @@
   changed_when: "'ADDED' in open5gs_provision.stdout"
   when: open5gs_subscribers | length > 0
 
+- name: Создать учётку WebUI
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec -i open5gs-mongo mongosh --quiet {{ open5gs_db_name | quote }}
+      < {{ open5gs_dir }}/provision-webui-admin.js
+  register: open5gs_webui_admin
+  changed_when: "'ADDED' in open5gs_webui_admin.stdout"
+  failed_when: open5gs_webui_admin.rc != 0 or not ('ADDED' in open5gs_webui_admin.stdout or 'EXISTS' in open5gs_webui_admin.stdout)
+  when: open5gs_webui_enabled
+  tags: [webui-admin]
+
 - name: Итог
   ansible.builtin.debug:
     msg:
@@ -132,5 +153,5 @@
       - "N2 (NGAP/SCTP): {{ open5gs_n3_advertise }}:{{ open5gs_n2_port }}"
       - "N3 (GTP-U/UDP): {{ open5gs_n3_advertise }}:{{ open5gs_n3_port }}"
       - "PLMN: {{ open5gs_mcc }}/{{ open5gs_mnc }}, TAC {{ open5gs_tac }}, SST {{ open5gs_sst }}"
-      - "{{ ('WebUI: http://' ~ open5gs_n3_advertise ~ ':' ~ open5gs_webui_port ~ ' (admin / 1423)') if open5gs_webui_enabled else 'WebUI отключён' }}"
+      - "{{ ('WebUI: http://' ~ open5gs_n3_advertise ~ ':' ~ open5gs_webui_port ~ ' (' ~ open5gs_webui_admin_user ~ ' / ' ~ open5gs_webui_admin_password ~ ')') if open5gs_webui_enabled else 'WebUI отключён' }}"
       - "Абонентов в конфигурации: {{ open5gs_subscribers | length }}"

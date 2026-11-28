@@ -129,8 +129,9 @@ destroy: ## Остановить и удалить volumes (база абоне�
 subscribers: ## Список IMSI в MongoDB
 	$(RUN) '$(COMPOSE) exec -T mongo mongosh --quiet $(DB) --eval "db.subscribers.find({},{_id:0,imsi:1}).forEach(d=>print(d.imsi))"'
 
-webui-reset: ## Пересоздать учётку WebUI admin/1423
-	$(RUN) '$(COMPOSE) exec -T mongo mongosh --quiet $(DB) --eval "db.accounts.deleteMany({})" && $(COMPOSE) restart webui'
+webui-reset: venv ## Пересоздать учётку WebUI (admin/1423 или из group_vars)
+	$(RUN) '$(COMPOSE) exec -T mongo mongosh --quiet $(DB) --eval "db.accounts.deleteMany({})"'
+	$(PLAYBOOK) --tags webui-admin
 
 ssh: ## SSH на первый хост в каталог развёртывания
 	$(SSH) 'cd $(DIR); exec $$SHELL -l'

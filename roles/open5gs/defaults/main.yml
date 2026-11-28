@@ -51,6 +51,10 @@ open5gs_mongo_expose: false    # true -> опубликовать 27017 на х�
 open5gs_webui_enabled: true
 open5gs_webui_port: 9999
 open5gs_webui_internal_port: 9999
+# Учётка WebUI: создаётся плейбуком, если её нет (существующую не трогает;
+# сменить пароль — make webui-reset после правки переменной).
+open5gs_webui_admin_user: admin
+open5gs_webui_admin_password: "1423"
 
 # --- Логи и лимиты ---------------------------------------------------------
 open5gs_log_level: info        # none|fatal|error|warn|info|debug|trace
