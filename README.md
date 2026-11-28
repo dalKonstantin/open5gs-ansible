@@ -7,12 +7,13 @@ S-NSSAI, пул адресов UE и DNN задаются переменными
 
 ## Требования
 
-* Контроллер: Ansible ≥ 2.14, коллекции из `requirements.yml`
+* Контроллер: Python ≥ 3.10 и `python3-venv` — `make deps` сам ставит ansible-core
+  (2.16–2.19) в `.venv` и коллекции в `./collections`; системный Ansible не нужен
 * Цель: Ubuntu 22.04/24.04 или Debian 12, доступ по SSH и sudo, выход в интернет
   (образы с Docker Hub + apt при сборке образа UPF)
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+make deps        # или вручную: ansible-galaxy collection install -r requirements.yml -p ./collections
 ```
 
 ## Запуск
@@ -30,8 +31,12 @@ ansible-playbook site.yml
 
 ### Через make
 
+Ядро разворачивается либо на удалённом хосте из `inventory.ini` (по SSH), либо
+на этой же машине — `LOCAL=1` (inventory `inventory.local.ini`, спросит пароль sudo).
+
 ```bash
 make up                  # deps → syntax-check → deploy
+make up LOCAL=1          # то же, но на localhost
 make core                # только ядро (после правки group_vars)
 make diff                # dry-run с diff
 make ps                  # статус контейнеров
@@ -44,6 +49,9 @@ make help                # все цели
 ```
 
 Переопределяются `INVENTORY`, `LIMIT`, `ARGS` (доп. флаги ansible-playbook), `DIR`.
+В режиме `LOCAL=1` все цели (`ps`, `logs`, `down`…) тоже работают локально
+через `sudo docker compose`, без SSH. Если Docker уже стоит — ставьте только ядро: `make core LOCAL=1`.
+Использовать уже установленный Ansible вместо `.venv`: `make deploy VENV=`.
 
 После прогона:
 
