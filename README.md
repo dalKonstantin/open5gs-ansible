@@ -28,6 +28,23 @@ ansible-playbook site.yml
 
 Теги: `--tags docker` (только установка Docker), `--tags open5gs` (только ядро).
 
+### Через make
+
+```bash
+make up                  # deps → syntax-check → deploy
+make core                # только ядро (после правки group_vars)
+make diff                # dry-run с diff
+make ps                  # статус контейнеров
+make logs S="amf smf"    # последние N=200 строк
+make logs-f S=upf        # логи в реальном времени (ssh)
+make restart S=amf       # перезапуск сервиса (без S — всех)
+make subscribers         # IMSI в MongoDB
+make down / destroy      # остановить / снести вместе с базой
+make help                # все цели
+```
+
+Переопределяются `INVENTORY`, `LIMIT`, `ARGS` (доп. флаги ansible-playbook), `DIR`.
+
 После прогона:
 
 | Что | Где |
